@@ -158,6 +158,7 @@ def get_clinical_data(filename: str) -> pandas.DataFrame:
     """
     code_book = {
         "Gender": {"1": "Male", "2": "Female"},
+        "Smoking": {"1": "Never", "2": "Ever"},
         "Smoking-Detail": {"0": "Never", "1": "Current", "2": "Ex"},
         "Vascular invasion": {"0": "NO", "1": "YES"},
         "lymphatic invasion": {"0": "NO", "1": "YES"},
@@ -172,9 +173,10 @@ def get_clinical_data(filename: str) -> pandas.DataFrame:
         raise ValueError(f"Unexpected Serial_No: {invalid_patients}")
 
     for column, mapping in code_book.items():
-        unknown_codes = set(data[column].dropna()) - set(mapping)
-        if unknown_codes:
-            raise ValueError(f"Unknown codes in {column}: {sorted(unknown_codes)}")
+        allowed_values = set(mapping) | set(mapping.values())
+        unknown_values = set(data[column].dropna()) - allowed_values
+        if unknown_values:
+            raise ValueError(f"Unknown values in {column}: {sorted(unknown_values)}")
 
     return data.replace(to_replace=code_book)
 
