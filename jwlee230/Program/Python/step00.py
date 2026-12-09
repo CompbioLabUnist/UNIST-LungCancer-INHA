@@ -156,7 +156,27 @@ def get_clinical_data(filename: str) -> pandas.DataFrame:
     """
     get_clinical_data: get clinical data for select proper patients
     """
-    return pandas.read_csv(filename, index_col="Serial_No", skiprows=[1], verbose=True).dropna(axis="index", how="all").replace({"Gender": {"1": "Male", "2": "Female"}, "Smoking-Detail": {"0": "Never", "1": "Current", "2": "Ex"}, "Vascular_invasion": {"0": "NO", "1": "YES"}, "lymphatic_invasion": {"0": "NO", "1": "YES"}, "Recurrence": {"1": "YES", "0": "NO"}})
+    code_book = {
+        "Gender": {"1": "Male", "2": "Female"},
+        "Smoking-Detail": {"0": "Never", "1": "Current", "2": "Ex"},
+        "Vascular invasion": {"0": "NO", "1": "YES"},
+        "lymphatic invasion": {"0": "NO", "1": "YES"},
+        "Recurrence": {"0": "NO", "1": "YES"},
+    }
+
+    data = pandas.read_csv(filepath_or_buffer=filename, index_col="Serial_No", dtype={column: str for column in code_book}, verbose=True).dropna(axis="index", how="all")
+    data.index = data.index.astype(dtype=str)
+
+    invalid_patients = [patient for patient in data.index if re.fullmatch(pattern=r"(cn)?\d+", string=patient) is None]
+    if invalid_patients:
+        raise ValueError(f"Unexpected Serial_No: {invalid_patients}")
+
+    for column, mapping in code_book.items():
+        unknown_codes = set(data[column].dropna()) - set(mapping)
+        if unknown_codes:
+            raise ValueError(f"Unknown codes in {column}: {sorted(unknown_codes)}")
+
+    return data.replace(to_replace=code_book)
 
 
 def aggregate_confusion_matrix(confusion_matrix: numpy.ndarray, derivation: str = "") -> float:
