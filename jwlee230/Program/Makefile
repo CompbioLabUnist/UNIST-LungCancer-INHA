@@ -244,7 +244,8 @@ clean:
 
 # Slurm
 run: | log Output build.log
-	echo -e "#!/bin/bash\nmake -j $(PARALLEL) -C $(PWD) latest" > tmp.sh
+	# echo -e "#!/bin/bash\nmake -j $(PARALLEL) -C $(PWD) latest" > tmp.sh
+	echo -e "#!/bin/bash\nmake -j $(PARALLEL) -C $(PWD) revision" > tmp.sh
 	sbatch --chdir=$(abspath .) --cpus-per-task=$(shell echo "$(CPUS) * $(PARALLEL)" | bc) --error="$(abspath log)/%x.e%A" --job-name="Lung_$(DATE)" --mail-type=ALL --mail-user="jaewoong@localhost" --mem=$(shell echo "$(MEMS) * $(PARALLEL)" | bc)G --output="$(abspath log)/%x.o%A" --export=ALL tmp.sh
 .PHONY: run
 
@@ -6519,3 +6520,38 @@ Output/IHC/check.tar: Python/draw_IHC.py Output/IHC/IHC.csv | Output/IHC build.l
 
 step94: Output/IHC/check.tar
 .PHONY: step94
+
+# Revision (Lung Cancer): Comments #1-5, #1-7, #1-10, #2-1, #2-3
+REVISION_LIBRARY = Python/step00.py Python/revision00.py
+REVISION_RNA = STAR.TPM
+REVISION_DECONVOLUTION = Output/MuSiC/STAR.GSE131907.tsv
+REVISION_SQC_PATIENTS = 76
+
+Output/Revision:
+	mkdir -p $@
+
+Output/Revision/A.PSM-smoking.SQC.xlsx: Python/analysis_PSM_smoking.py Output/MutationSharedProportion/BWA.tsv Output/SigProfiler/BWA/COSMIC_SBS96_Activities_refit.txt $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out $(REVISION_LIBRARY),$^) $@) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --signature-name "SBS4" 1> $@.stdout 2> $@.stderr
+
+Output/Revision/B.PSM-purity.SQC.xlsx: Python/analysis_PSM_purity.py Output/MutationSharedProportion/BWA.tsv Output/Sequenza/BWA.sample.tsv Output/RSEM/DEG/$(REVISION_RNA).tsv $(REVISION_DECONVOLUTION) $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out $(REVISION_LIBRARY),$^) $@) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --genes "RRM2" "TIMMDC1" 1> $@.stdout 2> $@.stderr
+
+Output/Revision/C.PSM-clonality.SQC.xlsx: Python/analysis_PSM_clonality.py Output/MutationSharedProportion/BWA.tsv Output/Sequenza/BWA.sample.tsv $(GENE_CENCUS_ONE_CSV) $(addprefix Output/Mutect2/BWA/,$(addsuffix .BWA.PASS.maf,$(WES_REAL_TUMOR_ID))) $(addprefix Output/Sequenza/BWA/,$(addsuffix /sample_segments.txt,$(WES_REAL_TUMOR_ID))) $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out %.maf %_segments.txt $(REVISION_LIBRARY),$^) $@) --maf $(addprefix /,$(filter %.maf,$^)) --segments $(addprefix /,$(filter %_segments.txt,$^)) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --cpus $(CPUS) 1> $@.stdout 2> $@.stderr
+
+Output/Revision/D.PSM-stage.SQC.xlsx: Python/analysis_PSM_stage.py Output/MutationSharedProportion/BWA.tsv $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out $(REVISION_LIBRARY),$^) $@) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --categorical "Stage" "Smoking" "Smoking-Detail" "Gender" --rfs-event "recurrence-or-death" --permutations 100000 --bootstrap 2000 1> $@.stdout 2> $@.stderr
+
+Output/Revision/E.PSM-genes.Pearson.SQC.xlsx: Python/analysis_PSM_gene_selection.py Output/RSEM/DEG/$(REVISION_RNA).SQC.DEG.MSP.tsv Output/RSEM/Enrichment/$(REVISION_RNA).SQC.Pre-only.KEGG.tar Output/RSEM/DEG/$(REVISION_RNA).tsv Output/MutationSharedProportion/BWA.tsv $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out $(REVISION_LIBRARY),$^) $@) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --genes "RRM2" "TIMMDC1" 1> $@.stdout 2> $@.stderr
+
+Output/Revision/E.PSM-genes.Spearman.SQC.xlsx: Python/analysis_PSM_gene_selection.py Output/RSEM/DEG/$(REVISION_RNA).SQC.DEG.MSP-spearman.tsv Output/RSEM/Enrichment/$(REVISION_RNA).SQC.Spearman.Pre-only.KEGG.tar Output/RSEM/DEG/$(REVISION_RNA).tsv Output/MutationSharedProportion/BWA.tsv $(REVISION_LIBRARY) | Output/Revision build.log
+	$(DOCKER) $(PYTHON) $(addprefix /,$(filter-out $(REVISION_LIBRARY),$^) $@) --SQC --expected-patients $(REVISION_SQC_PATIENTS) --genes "RRM2" "TIMMDC1" 1> $@.stdout 2> $@.stderr
+
+revision-A: Output/Revision/A.PSM-smoking.SQC.xlsx
+revision-B: Output/Revision/B.PSM-purity.SQC.xlsx
+revision-C: Output/Revision/C.PSM-clonality.SQC.xlsx
+revision-D: Output/Revision/D.PSM-stage.SQC.xlsx
+revision-E: Output/Revision/E.PSM-genes.Pearson.SQC.xlsx Output/Revision/E.PSM-genes.Spearman.SQC.xlsx
+revision: revision-A revision-B revision-C revision-D revision-E
+.PHONY: revision-A revision-B revision-C revision-D revision-E revision
