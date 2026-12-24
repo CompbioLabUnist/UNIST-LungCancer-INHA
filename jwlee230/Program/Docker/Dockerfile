@@ -188,6 +188,11 @@ RUN cd /Tools & git clone https://github.com/parklab/MuSiCal && cd MuSiCal && gi
 # Purge
 RUN cd /Tools && rm -v *.zip
 
+# SigProfiler fixes: requirements.txt pins both -cu11 and -cu12 NVIDIA wheels, and the cu11 ones overwrite shared library files that torch 2.7.1 loads; SigProfilerExtractor 1.1.3 also passes fontdict positionally to set_xticklabels, which matplotlib >= 3.5 rejects
+RUN python3 -m pip install --no-cache-dir --no-deps --force-reinstall nvidia-nccl-cu12==2.26.2 nvidia-curand-cu12==10.3.7.77 nvidia-cuda-cupti-cu12==12.6.80 \
+ && sed -i 's/ax1.set_xticklabels(np.arange(min(t), max(t)+1, 1),list(), rotation=30)/ax1.set_xticklabels(np.arange(min(t), max(t)+1, 1), rotation=30)/' /usr/local/lib/python3.9/site-packages/SigProfilerExtractor/subroutines.py \
+ && python3 -c "import torch; from SigProfilerExtractor import sigpro; print('torch', torch.__version__, 'SigProfilerExtractor import OK')"
+
 RUN cd /Tools
 VOLUME /Output
 
