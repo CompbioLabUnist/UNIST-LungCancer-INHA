@@ -193,6 +193,11 @@ RUN python3 -m pip install --no-cache-dir --no-deps --force-reinstall nvidia-ncc
  && sed -i 's/ax1.set_xticklabels(np.arange(min(t), max(t)+1, 1),list(), rotation=30)/ax1.set_xticklabels(np.arange(min(t), max(t)+1, 1), rotation=30)/' /usr/local/lib/python3.9/site-packages/SigProfilerExtractor/subroutines.py \
  && python3 -c "import torch; from SigProfilerExtractor import sigpro; print('torch', torch.__version__, 'SigProfilerExtractor import OK')"
 
+# RSEM: STAR's default --limitOutSJcollapsed (1,000,000) is too small for some WTS samples and aborts the run, and RSEM 1.3.3 offers no way to pass STAR parameters through
+RUN sed -i 's|" --runThreadN $nThreads " \.|" --runThreadN $nThreads " . " --limitOutSJcollapsed 5000000 " .|' /Tools/RSEM-1.3.3/rsem-calculate-expression \
+ && grep -q -- "--limitOutSJcollapsed 5000000" /Tools/RSEM-1.3.3/rsem-calculate-expression \
+ && perl -c /Tools/RSEM-1.3.3/rsem-calculate-expression
+
 RUN cd /Tools
 VOLUME /Output
 
